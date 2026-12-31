@@ -138,6 +138,7 @@
 - `chatbot_stories`(작품) 하나에 `chatbot_nodes`(카드 13종)가 여럿, 카드 사이는 `chatbot_node_links`(선). 간편 모드의 "스토리에 붙이기"도 선 하나라서 캔버스 모드와 같은 데이터예요.
 - 작품과 상태창(`chatbot_status_views`)은 맨 위 단위라 `user_id` + `deleted_at`이 있어요. 카드·선·항목은 주인을 거쳐서 누구 것인지 알아요.
 - 카드 종류별 칸은 `content_json` 한 칸에 담아요(플랫폼이 칸을 자주 바꿔서). JSON 키도 snake_case(`key_info`, `start_messages`, `duration_turns` …).
+- 상태창 트래킹 기록(`chatbot_status_view_logs`)은 한 번 적을 때 한 줄이고, 값은 항목 번호로 저장해서 항목 이름을 바꿔도 이어져요. 항목을 지우면 그 값은 화면에 안 보여요.
 - 상태창은 작품과 따로 만들고 상태창 카드(`chatbot_nodes.chatbot_status_view_id`)로 이어요. 여러 작품이 같은 상태창을 쓸 수 있어요.
 - 자세한 기획: [planning/챗봇-설정-기획서.md](planning/챗봇-설정-기획서.md) 3절.
 
@@ -173,6 +174,7 @@ JSON은 **목록·묶음이라서 테이블로 쪼개면 오히려 불편한 것
 | `settings.value` (이름 `gen_default_quality`, `gen_default_negative`) | 문자열 배열 (JSON 글로 저장) — 모든 캐릭터 공통 기본 품질 태그·네거티브. 행이 없으면 shared의 처음 기본값. 읽고 쓰기는 `/api/gen/defaults`에서만(값 검사 때문에 `/api/settings` 허용 목록엔 안 넣음) | `["masterpiece","best quality"]` |
 | `chatbot_stories.target_platforms_json` | 내보낼 플랫폼 배열 (`rofan`, `rplay`) | `["rofan","rplay"]` |
 | `chatbot_nodes.content_json` | 카드 종류별 칸 묶음. 모양은 `shared/lib/src/chatbot/node_content.dart` 한 곳에서 검사(서버·앱 같이) | `{"mode":"keyword","keywords":["편의점"],"body":"…","priority":0,"duration_turns":1}` |
+| `chatbot_status_view_logs.values_json` | 그때의 값 `{항목 번호: 값}` | `{"12":"♥♥♥♡♡","13":"졸림"}` |
 | `chatbot_status_view_drafts.items_json` | 그때의 상태창 항목 배열 | `[{"name":"호감도","instruction":"0~5를 ♥♡로","value_kind":"text","sample_value":"♥♥♡♡♡"}]` |
 | `character_templates.fields_json` | 칸 이름 배열 | `["나이","생일","키"]` |
 | `gen_records.extra_json` | 자유 객체 (플랫폼별 추가 정보) | `{"--ar":"2:3","workflow_asset_id":12}` |

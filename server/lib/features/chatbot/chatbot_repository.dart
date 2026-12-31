@@ -43,7 +43,10 @@ class ChatbotRepository {
   Row storyDetail(int userId, int id) => {
         ...story(userId, id),
         'nodes': [
-          for (final n in db.rows('SELECT * FROM chatbot_nodes WHERE chatbot_story_id = ? ORDER BY sort_order, id', [id])) _decodeNode(n),
+          for (final n in db.rows('''
+              SELECT n.*, v.name AS status_view_name FROM chatbot_nodes n
+              LEFT JOIN chatbot_status_views v ON v.id = n.chatbot_status_view_id AND v.deleted_at IS NULL
+              WHERE n.chatbot_story_id = ? ORDER BY n.sort_order, n.id''', [id])) _decodeNode(n),
         ],
         'links': db.rows('''
             SELECT l.* FROM chatbot_node_links l JOIN chatbot_nodes n ON n.id = l.from_chatbot_node_id
@@ -73,7 +76,8 @@ class ChatbotRepository {
   /// 내 작품의 카드 (휴지통에 간 작품의 카드는 못 찾음)
   Row node(int userId, int id) {
     final r = db.one('''
-        SELECT n.* FROM chatbot_nodes n JOIN chatbot_stories s ON s.id = n.chatbot_story_id
+        SELECT n.*, v.name AS status_view_name FROM chatbot_nodes n JOIN chatbot_stories s ON s.id = n.chatbot_story_id
+        LEFT JOIN chatbot_status_views v ON v.id = n.chatbot_status_view_id AND v.deleted_at IS NULL
         WHERE n.id = ? AND s.user_id = ? AND s.deleted_at IS NULL''', [id, userId]);
     return _decodeNode(r ?? (throw ApiError('카드를 찾을 수 없어요', 404)));
   }

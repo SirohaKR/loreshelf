@@ -101,7 +101,10 @@ class ChatbotRoutes {
 
   // ───── 카드 ─────
 
-  Map<String, Object?> _nodeValues(int uid, Map<String, Object?> b, {required String kind}) {
+  /// [current]와 같은 번호는 다시 확인하지 않는다 (휴지통에 간 캐릭터·상태창을 가리키는 카드도 고칠 수 있게)
+  Map<String, Object?> _nodeValues(int uid, Map<String, Object?> b, {required String kind, Map<String, Object?>? current}) {
+    int? ref(String table, String key, String label) =>
+        current != null && b[key] == current[key] ? current[key] as int? : ownedIdOrNull(db, table, uid, b[key], label);
     final Map<String, Object?> content;
     try {
       content = normalizeNodeContent(kind, b['content']);
@@ -111,8 +114,8 @@ class ChatbotRoutes {
     return {
       'kind': kind,
       'title': strOrNull(b['title']) == null ? chatbotNodeKindLabels[kind] : requireStr(b['title'], '카드 이름', max: 100),
-      'source_character_id': ownedIdOrNull(db, 'characters', uid, b['source_character_id'], '캐릭터'),
-      'chatbot_status_view_id': ownedIdOrNull(db, 'chatbot_status_views', uid, b['chatbot_status_view_id'], '상태창'),
+      'source_character_id': ref('characters', 'source_character_id', '캐릭터'),
+      'chatbot_status_view_id': ref('chatbot_status_views', 'chatbot_status_view_id', '상태창'),
       'content_json': jsonEncode(content),
       'is_enabled': b.containsKey('is_enabled') ? toFlag(b['is_enabled']) : 1,
       'position_x': toIntOrNull(b['position_x']),
@@ -143,7 +146,7 @@ class ChatbotRoutes {
     final current = chatbot.node(uid, nid);
     final b = await body(req);
     if (b.containsKey('kind') && b['kind'] != current['kind']) throw ApiError('카드 종류는 바꿀 수 없어요');
-    chatbot.updateNode(uid, nid, _nodeValues(uid, {...current, ...b}, kind: current['kind'] as String));
+    chatbot.updateNode(uid, nid, _nodeValues(uid, {...current, ...b}, kind: current['kind'] as String, current: current));
     return json(chatbot.node(uid, nid));
   }
 

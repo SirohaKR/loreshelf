@@ -248,6 +248,8 @@ export function formFor(kind, editMode = 'simple') {
           { type: 'node', path: 'chatbot_node_id', label: '대상 카드' },
         ], { add: '+ 동작', inline: true }),
       ];
+    case 'status_view':
+      return [{ type: 'status_view', path: '__status_view', label: '상태창' }];
     case 'achievement':
       return [
         { type: 'asset', path: 'asset_id', label: '이미지' },

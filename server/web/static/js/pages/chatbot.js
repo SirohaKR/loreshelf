@@ -6,6 +6,7 @@ import { $, $$, ago, attempt, confirmDialog, html, openMenu, openModal, render a
 import {
   PLATFORM_NAME, checkLimit, invalidNotationCount, loadMeta, nodeLevel, rofanDetailCheck, rofanDetailParts, storyWarnings, textFields, worse,
 } from './chatbot_kit.js';
+import { chooseStatusView } from './status_views.js';
 
 // 카드 종류 → 아이콘 · 색 (style.css 의 --accent/--ok/--warn/--rose 와 각 -soft)
 export const KIND_ICON = {
@@ -19,7 +20,6 @@ export const KIND_TONE = {
 
 // "카드 붙이기" 줄에 보이는 종류 (스토리는 하나뿐, 허브는 캔버스 모드 3-8)
 const ATTACHABLE = ['character', 'extra_cast', 'user', 'image', 'macro', 'preset_note', 'variable', 'update_rule', 'trigger', 'status_view', 'achievement'];
-const LATER = { status_view: '상태창은 3-5에서 만들어요' };
 
 // 로드맵 묶음 (목업 chatbot-roadmap.html 순서)
 const GROUPS = [
@@ -28,7 +28,7 @@ const GROUPS = [
   { label: '이미지', kinds: ['image'] },
   { label: '매크로 프롬프트', kinds: ['macro'] },
   { label: '변수 · 규칙 · 트리거', kinds: ['variable', 'update_rule', 'trigger'], note: '로플 캔버스' },
-  { label: '상태창', kinds: ['status_view'], note: '3-5' },
+  { label: '상태창', kinds: ['status_view'], note: '로판 5개 · 로플 1개' },
   { label: '프리셋 노트', kinds: ['preset_note'] },
   { label: '업적', kinds: ['achievement'], note: '로플 캔버스' },
 ];
@@ -118,7 +118,7 @@ export async function renderRoadmap(el, { id }, _query, app) {
       <div class="cb-wrap">
         <div class="cb-main">
           <div class="card cb-attach"><span class="sub">카드 붙이기</span>${ATTACHABLE.map(
-            (k) => html`<button class="btn sm" data-add="${k}" ${LATER[k] ? html`disabled title="${LATER[k]}"` : ''}>${kindIcon(k, 'sm')}${meta.kind_labels[k]}</button>`,
+            (k) => html`<button class="btn sm" data-add="${k}">${kindIcon(k, 'sm')}${meta.kind_labels[k]}</button>`,
           )}</div>
           ${sn ? storyCard(sn) : html`<div class="card empty-state"><b>스토리 카드가 없어요</b></div>`}
           <div class="cb-groups">${GROUPS.map(groupCard)}</div>
@@ -153,13 +153,10 @@ export async function renderRoadmap(el, { id }, _query, app) {
 
   const groupCard = (g) => {
     const nodes = s.nodes.filter((n) => g.kinds.includes(n.kind)).sort(byOrder);
-    const addable = g.kinds.filter((k) => !LATER[k]);
     return html`<div class="card cb-group">
       <div class="cb-group-h">${kindIcon(g.kinds[0])}<b>${g.label}</b><span class="chip">${nodes.length}</span><span class="sp"></span>${g.note ? html`<span class="chip">${g.note}</span>` : ''}</div>
       ${nodes.map((n, i) => nodeRow(n, i, nodes.length))}
-      ${addable.length
-        ? html`<div class="cb-add-row">${addable.map((k) => html`<button class="linkish" data-add="${k}">+ ${meta.kind_labels[k]}</button>`)}</div>`
-        : html`<div class="sub">${LATER[g.kinds[0]]}</div>`}
+      <div class="cb-add-row">${g.kinds.map((k) => html`<button class="linkish" data-add="${k}">+ ${meta.kind_labels[k]}</button>`)}</div>
     </div>`;
   };
 
@@ -170,7 +167,7 @@ export async function renderRoadmap(el, { id }, _query, app) {
     const mainCheck = main ? checkLimit(meta, main.limits.find((k) => meta.limits[k]?.platform === 'rplay'), main.text) : null;
     return html`<div class="cb-node ${n.is_enabled ? '' : 'off'}" data-node="${n.id}">
       ${n.kind === 'image' && n.content.asset_id ? html`<img class="thumb" src="${assetUrl(n.content.asset_id)}" alt="">` : ''}
-      <a class="grow" href="#/chatbot/${s.id}/nodes/${n.id}">
+      <a class="grow" href="${n.status_view_name ? `#/status-views/${n.chatbot_status_view_id}` : `#/chatbot/${s.id}/nodes/${n.id}`}">
         <b>${n.title}${n.kind === 'character' ? html` <code class="n-char">{{char}}</code>` : ''}${n.kind === 'variable' && n.content.name ? html` <code class="n-variable">{{var_${n.content.name}}}</code>` : ''}</b>
         <span class="ln">${nodeSummary(n)}</span>
         <span class="flags">${mainCheck && main.text ? html`<small class="cnt lv-${worse(level, mainCheck.level)}">${PLATFORM_NAME[mainCheck.platform]} ${mainCheck.display}</small>` : level !== 'ok' ? html`<small class="cnt lv-${level}">${level === 'over' ? '초과' : '거의 참'}</small>` : ''}${n.is_enabled ? '' : html`<span class="chip">꺼 둠</span>`}${linked(n) ? '' : html`<span class="chip warn" title="간편 모드에선 스토리에 이어져야 내보내져요">스토리에 안 이어짐</span>`}${bad ? html`<span class="chip warn">표기 ${bad}개 고치기</span>` : ''}</span>
@@ -204,6 +201,8 @@ export async function renderRoadmap(el, { id }, _query, app) {
         return firstLine(c.body) || '규칙을 적어 주세요';
       case 'trigger':
         return `조건 ${(c.conditions || []).length}개 → 동작 ${(c.actions || []).length}개`;
+      case 'status_view':
+        return n.status_view_name || '상태창을 골라 주세요';
       case 'achievement':
         return `${c.is_hidden ? '히든 · ' : ''}${firstLine(c.description) || '설명 없음'}`;
       default:
@@ -264,6 +263,7 @@ export async function renderRoadmap(el, { id }, _query, app) {
           e.stopPropagation();
           const n = s.nodes.find((x) => x.id === Number(b.dataset.nodeMenu));
           openMenu(b, [
+            ...(n.status_view_name ? [{ label: '▤ 다른 상태창으로 바꾸기', onClick: () => app.navigate(`/chatbot/${s.id}/nodes/${n.id}`) }] : []),
             { label: n.is_enabled ? '◌ 꺼 두기 (내보낼 때 빼기)' : '● 다시 켜기', onClick: () => toggle(n) },
             'sep',
             { label: '🗑 카드 지우기', danger: true, onClick: () => removeNode(n) },
@@ -282,15 +282,18 @@ export async function renderRoadmap(el, { id }, _query, app) {
 
   const addNode = async (kind) => {
     const same = s.nodes.filter((n) => n.kind === kind);
+    const view = kind === 'status_view' ? await chooseStatusView() : null;
+    if (kind === 'status_view' && !view) return;
     const n = await attempt(() =>
       api.post(`/api/chatbot/stories/${s.id}/nodes`, {
         kind,
-        title: same.length ? `${meta.kind_labels[kind]} ${same.length + 1}` : meta.kind_labels[kind],
+        chatbot_status_view_id: view?.id,
+        title: view ? view.name : same.length ? `${meta.kind_labels[kind]} ${same.length + 1}` : meta.kind_labels[kind],
         link_to_chatbot_node_id: storyNode()?.id,
         sort_order: (Math.max(0, ...same.map((x) => x.sort_order)) || 0) + 10,
       }),
     );
-    app.navigate(`/chatbot/${s.id}/nodes/${n.id}`);
+    app.navigate(view ? `/status-views/${view.id}` : `/chatbot/${s.id}/nodes/${n.id}`);
   };
 
   /** 같은 묶음 안에서 한 칸 위/아래로 — 묶음 전체 순서를 10, 20, 30…으로 다시 매김 */

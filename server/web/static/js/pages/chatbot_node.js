@@ -21,13 +21,14 @@ export async function render(el, { id, nid }, _query, app) {
   const needs = (t) => form.some((f) => f.type === t || f.fields?.some((g) => g.type === t));
   // 프로필에서 채우기에 쓸 캐릭터: 인물 카드는 가리키는 캐릭터, 스토리 카드는 대표 캐릭터
   const profileId = () => (kind === 'character' ? draft.source_character_id ?? story.main_character_id : kind === 'story' ? story.main_character_id : null);
-  const [characters, gallery] = await Promise.all([
+  const [characters, gallery, statusViews] = await Promise.all([
     needs('character') || kind === 'character' ? api.get('/api/characters') : [],
     needs('asset') && story.main_character_id ? api.get(`/api/characters/${story.main_character_id}`).then((c) => c.gallery) : [],
+    kind === 'status_view' ? api.get('/api/chatbot/status-views') : [],
   ]);
 
   // 편집 중인 값 (저장 전)
-  const draft = { title: node.title, source_character_id: node.source_character_id, content: structuredClone(node.content) };
+  const draft = { title: node.title, source_character_id: node.source_character_id, chatbot_status_view_id: node.chatbot_status_view_id, content: structuredClone(node.content) };
   let dirty = false;
   let timer = null;
   let saving = null;
@@ -130,6 +131,9 @@ export async function render(el, { id, nid }, _query, app) {
       }
       case 'character':
         return html`<label class="f nf-inline">${f.label}<select data-path="${path}" data-type="int">${[html`<option value="">(없음)</option>`, ...characters.map((c) => html`<option value="${c.id}" ${c.id === v ? 'selected' : ''}>${c.name}</option>`)]}</select></label>`;
+      case 'status_view':
+        return html`<label class="f nf-inline">${f.label} <small>항목과 디자인은 상태창 화면에서 고쳐요</small><select data-path="__status_view" data-type="int">${[html`<option value="">(고르기)</option>`, ...statusViews.map((v) => html`<option value="${v.id}" ${v.id === draft.chatbot_status_view_id ? 'selected' : ''}>${v.name}</option>`)]}</select></label>
+          <div><a class="btn" href="#/status-views">상태창 화면으로</a></div>`;
       case 'variable': {
         const names = variables();
         const list = v && !names.includes(v) ? [v, ...names] : names;
@@ -368,7 +372,7 @@ export async function render(el, { id, nid }, _query, app) {
     if (saving) return saving.then(() => dirty && save());
     if (!dirty) return;
     dirty = false;
-    const body = { title: draft.title, content: draft.content, ...(kind === 'character' ? { source_character_id: draft.source_character_id } : {}) };
+    const body = { title: draft.title, content: draft.content, ...(kind === 'character' ? { source_character_id: draft.source_character_id } : {}), ...(kind === 'status_view' ? { chatbot_status_view_id: draft.chatbot_status_view_id } : {}) };
     saving = api
       .put(`/api/chatbot/nodes/${nid}`, body)
       .then((saved) => {
@@ -404,6 +408,7 @@ export async function render(el, { id, nid }, _query, app) {
       draft.title = v;
       $('[data-h1]', el).textContent = v || meta.kind_labels[kind];
     } else if (path === '__source') draft.source_character_id = v;
+    else if (path === '__status_view') draft.chatbot_status_view_id = v;
     else setAt(draft.content, path, v);
     refreshField(path);
     refreshCounts();

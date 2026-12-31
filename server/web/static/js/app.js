@@ -14,6 +14,7 @@ import * as settings from './pages/settings.js';
 import * as genTools from './pages/gen_tools.js';
 import * as chatbot from './pages/chatbot.js';
 import * as chatbotNode from './pages/chatbot_node.js';
+import * as statusViews from './pages/status_views.js';
 import { renderAuth } from './pages/auth.js';
 
 // 주소 → 페이지. :id 는 숫자.
@@ -25,6 +26,8 @@ const ROUTES = [
   ['/characters/:id/edit', characterEdit.render, '캐릭터'],
   ['/chatbot/:id', chatbot.renderRoadmap, '캐릭터'],
   ['/chatbot/:id/nodes/:nid', chatbotNode.render, '캐릭터'],
+  ['/status-views', statusViews.renderList, '상태창'],
+  ['/status-views/:id', statusViews.renderEdit, '상태창'],
   ['/worlds', worlds.renderList, '세계관'],
   ['/worlds/new', worlds.renderEdit, '세계관'],
   ['/worlds/:id', worlds.renderDetail, '세계관'],
@@ -98,6 +101,7 @@ const NAV = [
   ['/', '⌂', '홈'],
   ['/characters', '☺', '캐릭터', 'characters'],
   ['/projects', '▣', '프로젝트', 'projects'],
+  ['/status-views', '▤', '상태창'],
   ['/gen', '✦', '생성 도구'],
 ];
 
@@ -151,6 +155,7 @@ function renderShell() {
   $('[data-new-m]').onclick = () => openSheet(newMenuItems());
   $('[data-more]').onclick = () =>
     openSheet([
+      { label: '▤ 상태창', onClick: () => app.navigate('/status-views') },
       { label: '✦ 생성 도구', onClick: () => app.navigate('/gen') },
       { label: '🗑 휴지통', onClick: () => app.navigate('/trash') },
       { label: '⚙ 설정', onClick: () => app.navigate('/settings') },

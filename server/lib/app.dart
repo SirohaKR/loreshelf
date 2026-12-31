@@ -12,6 +12,7 @@ import 'features/auth/auth_routes.dart';
 import 'features/backup/backup_routes.dart';
 import 'features/characters/characters_routes.dart';
 import 'features/chatbot/chatbot_routes.dart';
+import 'features/chatbot/status_view_routes.dart';
 import 'features/gen/gen_routes.dart';
 import 'features/genres/genres_routes.dart';
 import 'features/home/home_routes.dart';
@@ -43,6 +44,7 @@ Handler buildApp(AppContext app) {
     GenresRoutes(app).register,
     CharactersRoutes(app).register,
     ChatbotRoutes(app).register,
+    StatusViewRoutes(app).register,
     GenRoutes(app).register,
     TagsRoutes(app).register,
     AssetsRoutes(app).register,
