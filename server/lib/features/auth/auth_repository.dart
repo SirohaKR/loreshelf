@@ -23,11 +23,21 @@ class AuthRepository {
   /// 화면에 보낼 내 정보 (비밀번호 해시는 빼고).
   Map<String, Object?> me(int id) {
     final u = findUser(id)!;
-    return {'id': u['id'], 'login_name': u['login_name'], 'display_name': u['display_name']};
+    return {'id': u['id'], 'login_name': u['login_name'], 'display_name': u['display_name'], 'is_owner': u['is_owner']};
   }
 
-  int createUser(String loginName, String passwordHash, String displayName) => db.insert(
-      'INSERT INTO users (login_name, password_hash, display_name) VALUES (?, ?, ?)', [loginName, passwordHash, displayName]);
+  /// 첫 계정이 서버 주인이 된다.
+  int createUser(String loginName, String passwordHash, String displayName) => db.insert('''
+      INSERT INTO users (login_name, password_hash, display_name, is_owner)
+      VALUES (?, ?, ?, NOT EXISTS (SELECT 1 FROM users))''', [loginName, passwordHash, displayName]);
+
+  /// 대소문자만 다른 아이디도 같은 것으로 본다 (남의 아이디처럼 보이지 않게).
+  bool loginNameTaken(String loginName) =>
+      db.scalar('SELECT 1 FROM users WHERE login_name = ? COLLATE NOCASE', [loginName]) != null;
+
+  int? ownerId() => db.scalar('SELECT id FROM users WHERE is_owner = 1 ORDER BY id LIMIT 1') as int?;
+
+  bool isOwner(int id) => db.scalar('SELECT is_owner FROM users WHERE id = ?', [id]) == 1;
 
   void setPassword(int id, String passwordHash) =>
       db.exec('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [passwordHash, nowAt(), id]);

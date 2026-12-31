@@ -65,6 +65,9 @@ class Db {
     }
   }
 
+  /// 지금 내용을 새 파일 하나로 복사 (쓰는 중이어도 앞뒤가 맞는 상태로, WAL에만 있는 내용까지).
+  void copyTo(String path) => raw.execute('VACUUM INTO ?', [path]);
+
   void close() => raw.close();
 }
 

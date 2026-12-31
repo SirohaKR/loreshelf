@@ -1,7 +1,10 @@
 // HTTP 도구 — JSON 응답, 요청 본문 읽기, 오류 응답, 값 변환.
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:shelf/shelf.dart';
+
+// 예상 못 한 오류의 자세한 내용은 서버 기록에만 남기고 화면에는 보내지 않는다 (누구나 접속할 수 있는 주소라서).
 
 /// 화면에 {"error": "..."}로 보여줄 오류.
 class ApiError implements Exception {
@@ -20,9 +23,22 @@ Response json(Object? body, {int status = 200}) => Response(
 
 Response ok() => json({'ok': true});
 
+/// 요청 본문(JSON) 최대 크기. 이미지는 따로 받는다(assets).
+const maxBodyBytes = 8 * 1024 * 1024;
+
 /// 요청 본문(JSON 객체). 비어 있으면 빈 맵, 깨졌으면 오류.
 Future<Map<String, Object?>> body(Request req) async {
-  final text = await req.readAsString();
+  final bytes = BytesBuilder(copy: false);
+  await for (final chunk in req.read()) {
+    bytes.add(chunk);
+    if (bytes.length > maxBodyBytes) throw ApiError('내용이 너무 커요', 413);
+  }
+  final String text;
+  try {
+    text = utf8.decode(bytes.takeBytes());
+  } on FormatException {
+    throw ApiError('요청 내용을 읽을 수 없어요');
+  }
   if (text.trim().isEmpty) return {};
   try {
     final v = jsonDecode(text);
@@ -41,7 +57,7 @@ Middleware errorMiddleware() => (inner) => (req) async {
         return json({'error': e.message}, status: e.status);
       } catch (e, st) {
         print('[error] ${req.method} ${req.requestedUri.path}: $e\n$st');
-        return json({'error': '서버 오류: $e'}, status: 500);
+        return json({'error': '서버에서 문제가 생겼어요. 잠시 뒤 다시 해 주세요'}, status: 500);
       }
     };
 

@@ -9,6 +9,7 @@ import 'settings_repository.dart';
 /// 설정 이름 → 허용 값 (null이면 자유 글).
 const _allowed = <String, List<String>?>{
   'theme': ['system', 'light', 'dark'],
+  'palette': ['plum', 'forest', 'latte', 'rose', 'ink', 'blue'], // 색 테마 (style.css의 data-palette와 같은 이름)
   'chat_nickname': null, // 챗봇 미리보기에서 {{user}} 자리에 들어갈 대화용 별명 (비우면 계정 이름)
 };
 

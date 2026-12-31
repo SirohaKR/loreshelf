@@ -32,6 +32,12 @@ List<Migration> loadMigrations(String dir) {
   return list;
 }
 
+/// 이미 쓰던 DB(새 DB가 아님)에 할 마이그레이션이 남았는지.
+bool needsMigrationBackup(Db db, List<Migration> migrations) {
+  final current = db.scalar('PRAGMA user_version') as int;
+  return current > 0 && current < migrations.length;
+}
+
 /// 아직 안 한 마이그레이션 실행. 실행한 파일 이름들을 돌려준다.
 List<String> runMigrations(Db db, List<Migration> migrations) {
   final current = db.scalar('PRAGMA user_version') as int;

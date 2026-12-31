@@ -1,5 +1,6 @@
 // 작업실 시작점 — 로그인 확인, 전체 틀(사이드바·상단·하단 탭바), 주소(#/...)에 따라 페이지 바꾸기, 테마.
 import { api, setUnauthorizedHandler } from './api.js';
+import { DEFAULT_PALETTE } from './palettes.js';
 import { $, $$, attempt, html, openMenu, render, toast } from './ui.js';
 import * as home from './pages/home.js';
 import * as characters from './pages/characters.js';
@@ -50,6 +51,7 @@ function match(path) {
 
 export const app = {
   user: null,
+  auth: {}, // 회원가입을 받는지
   settings: {},
   navigate(path) {
     location.hash = `#${path}`;
@@ -68,6 +70,10 @@ export const app = {
     app.settings.theme = theme;
     applyTheme();
   },
+  setPalette(palette) {
+    app.settings.palette = palette;
+    applyTheme();
+  },
 };
 
 // ───── 테마 ─────
@@ -75,9 +81,12 @@ const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme() {
   const t = app.settings.theme || 'system';
   const dark = t === 'dark' || (t === 'system' && darkQuery.matches);
+  const palette = app.settings.palette || DEFAULT_PALETTE;
   document.documentElement.classList.toggle('dark', dark);
+  document.documentElement.dataset.palette = palette;
   try {
     localStorage.setItem('ls-theme', t);
+    localStorage.setItem('ls-palette', palette);
   } catch {
     /* 저장 못 해도 동작에는 문제없음 */
   }
@@ -222,8 +231,9 @@ document.addEventListener('keydown', (e) => {
 // ───── 시작 ─────
 async function start() {
   const me = await attempt(() => api.get('/api/auth/me'));
+  app.auth = me;
   if (!me.user) {
-    renderAuth($('#root'), me.needs_setup, start);
+    renderAuth($('#root'), me, start);
     return;
   }
   app.user = me.user;

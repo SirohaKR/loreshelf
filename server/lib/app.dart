@@ -9,6 +9,7 @@ import 'core/migrations.dart';
 import 'features/assets/assets_routes.dart';
 import 'features/auth/auth_middleware.dart';
 import 'features/auth/auth_routes.dart';
+import 'features/backup/backup_routes.dart';
 import 'features/characters/characters_routes.dart';
 import 'features/chatbot/chatbot_routes.dart';
 import 'features/gen/gen_routes.dart';
@@ -24,7 +25,10 @@ import 'features/worlds/worlds_routes.dart';
 
 /// DB 준비 + API 주소 등록 → 요청을 처리하는 핸들러.
 Handler buildApp(AppContext app) {
-  final done = runMigrations(app.db, loadMigrations(app.config.migrationsDir));
+  final migrations = loadMigrations(app.config.migrationsDir);
+  // 쓰던 DB의 구조를 바꾸기 직전에 백업 (못 만들면 여기서 멈춰서 DB를 건드리지 않는다)
+  if (needsMigrationBackup(app.db, migrations)) print('[backup] ${app.backups.create('migration').name}');
+  final done = runMigrations(app.db, migrations);
   for (final name in done) {
     print('[migration] $name');
   }
@@ -42,6 +46,7 @@ Handler buildApp(AppContext app) {
     GenRoutes(app).register,
     TagsRoutes(app).register,
     AssetsRoutes(app).register,
+    BackupRoutes(app).register,
     SearchRoutes(app).register,
     TrashRoutes(app).register,
     WebRoutes(app).register,

@@ -1,8 +1,11 @@
 // 캐릭터 만들기 / 고치기 — 기본, 저장 위치, 대표 이미지, 기본 정보 칸, 성격 축, 대표 대사, 태그, 배경 이야기.
+// 쓰는 동안 이 브라우저에 임시 저장하고(drafts.js), 저장하지 않고 나갔다 오면 이어서 쓸 수 있게 불러온다.
 import { api } from '../api.js';
+import { clearDraft, loadDraft, saveDraft } from '../drafts.js';
 import { options } from '../parts.js';
-import { $, $$, KIND, VISIBILITY, attempt, html, pickFiles, portrait, render as put, toast } from '../ui.js';
+import { $, $$, KIND, VISIBILITY, ago, attempt, confirmDialog, html, pickFiles, portrait, render as put, toast } from '../ui.js';
 
+const DRAFT_DELAY = 500;
 const DEFAULT_FIELDS = ['나이', '생일', '키', '소속'];
 
 const fieldRow = (f = {}) => html`<div class="edit-row field" data-row="field">
@@ -30,10 +33,103 @@ export async function render(el, params, query, app) {
     api.get('/api/projects'),
     api.get('/api/tags'),
   ]);
-  const v = c ?? {
+  const saved = c ?? {
     name: '', project_id: query.project ? Number(query.project) : null, world_id: null,
     visibility: 'private', fields: DEFAULT_FIELDS.map((label) => ({ label })), traits: [], quotes: [], tags: [],
   };
+  const uid = app.user.id; // 로그인이 풀린 뒤 정리할 때도 써야 해서 미리 담아 둔다
+  const draftName = editing ? `character:${c.id}` : `character:new${query.project ? `:${query.project}` : ''}`;
+
+  // 저장된 내용으로 한 번 그려서 기준(base)을 잡고, 임시 글이 있으면 그걸로 다시 그린다.
+  let page = mount(el, { v: saved, c, projects, tags, app });
+  const base = page.json();
+  let baseAt = c?.updated_at ?? null;
+  let lastJson = base;
+  let timer = null;
+  let finished = false; // 저장했거나 버렸으면 더는 임시 저장하지 않는다
+  let draftFailed = false;
+
+  const showStatus = (dirty) => {
+    const s = $('[data-draft-status]', el);
+    if (!s) return;
+    s.className = `cb-status ${draftFailed ? 'bad' : ''}`;
+    s.textContent = !dirty ? '' : draftFailed ? '임시 저장을 못 했어요. 나가기 전에 저장해 주세요' : '이 브라우저에 임시 저장됨 · 아직 저장 전';
+  };
+
+  /** 지금 화면을 임시 저장 → 저장된 내용과 다르면 true */
+  const flush = () => {
+    clearTimeout(timer);
+    if (finished) return false;
+    const now = page.json();
+    if (now !== lastJson) {
+      lastJson = now;
+      draftFailed = false;
+      if (now === base) clearDraft(uid, draftName);
+      else draftFailed = !saveDraft(uid, draftName, JSON.parse(now), baseAt);
+    }
+    showStatus(now !== base);
+    return now !== base;
+  };
+  const touch = () => {
+    clearTimeout(timer);
+    timer = setTimeout(flush, DRAFT_DELAY);
+  };
+  const finish = () => {
+    clearTimeout(timer);
+    finished = true;
+    clearDraft(uid, draftName);
+  };
+  const wire = () => page.connect({ touch, flush, finish });
+
+  const draft = loadDraft(uid, draftName);
+  if (draft && JSON.stringify(draft.data) !== base) {
+    const stale = editing && draft.base_at !== c.updated_at;
+    baseAt = draft.base_at;
+    page = mount(el, { v: { ...saved, ...draft.data }, c, projects, tags, app });
+    lastJson = page.json();
+    const note = $('[data-draft-note]', el);
+    note.hidden = false;
+    put(
+      note,
+      html`<div class="grow"><b>쓰던 글을 불러왔어요</b><div class="sub">${ago(draft.saved_at)} 임시 저장한 내용이에요. 저장을 눌러야 반영돼요.</div>
+        ${stale ? html`<div class="err">그 뒤에 이 캐릭터가 다른 곳에서 바뀌었어요. 이대로 저장하면 그 내용을 덮어써요.</div>` : ''}</div>
+        <button type="button" class="btn sm" data-discard>${editing ? '버리고 저장된 내용 보기' : '버리고 새로 쓰기'}</button>`,
+    );
+    $('[data-discard]', note).onclick = async () => {
+      if (!(await confirmDialog('임시 저장한 글을 버릴까요? 되돌릴 수 없어요.', { okText: '버리기', danger: true }))) return;
+      clearTimeout(timer);
+      clearDraft(uid, draftName);
+      page = mount(el, { v: saved, c, projects, tags, app });
+      baseAt = c?.updated_at ?? null;
+      lastJson = base;
+      wire();
+    };
+    showStatus(true);
+  }
+  wire();
+
+  // 창을 닫을 때: 임시 저장이 됐으면 그냥 닫고, 못 했을 때만 브라우저가 물어보게 한다
+  const onUnload = (e) => {
+    if (flush() && draftFailed) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  };
+  window.addEventListener('beforeunload', onUnload);
+  window.addEventListener('pagehide', flush); // 휴대폰은 beforeunload가 안 올 때가 있다
+  return () => {
+    window.removeEventListener('beforeunload', onUnload);
+    window.removeEventListener('pagehide', flush);
+    if (flush()) toast(draftFailed ? '임시 저장을 못 했어요' : '쓰던 글을 임시 저장했어요. 다시 열면 이어서 쓸 수 있어요', draftFailed ? 'error' : 'info');
+    finished = true;
+  };
+}
+
+/** 폼 그리기 + 입력 처리. json()은 지금 화면 값, connect()로 임시 저장과 잇는다. */
+function mount(el, { v, c, projects, tags, app }) {
+  const editing = c != null;
+  let draftHooks = { touch() {}, flush() {}, finish() {} };
+  const touch = () => draftHooks.touch();
   let portraitId = v.portrait_asset_id ?? null;
   let tagList = [...(v.tags || [])];
 
@@ -41,6 +137,7 @@ export async function render(el, params, query, app) {
     el,
     html`<div class="crumb"><a href="#/characters">캐릭터</a> / ${editing ? html`<a href="#/characters/${c.id}">${c.name}</a> / 편집` : '새 캐릭터'}</div>
     <h1 style="margin-bottom:18px">${editing ? `${c.name} 편집` : '새 캐릭터'}</h1>
+    <div class="card draft-note" data-draft-note hidden></div>
     <form class="form" data-form novalidate>
       <div class="card"><h3>기본</h3>
         <div class="form-grid">
@@ -92,7 +189,8 @@ export async function render(el, params, query, app) {
 
       <div class="err" data-err hidden></div>
       <div class="form-actions">
-        <a class="btn" href="${editing ? `#/characters/${c.id}` : '#/characters'}">취소</a>
+        <span class="cb-status" data-draft-status role="status"></span>
+        <a class="btn" data-cancel href="${editing ? `#/characters/${c.id}` : '#/characters'}">취소</a>
         <button class="btn pri" data-save>${editing ? '저장' : '만들기'}</button>
       </div>
     </form>`,
@@ -113,7 +211,10 @@ export async function render(el, params, query, app) {
   );
   form.addEventListener('click', (e) => {
     if (e.target.matches('[data-del]')) e.target.closest('[data-row]').remove();
+    touch();
   });
+  form.addEventListener('input', touch);
+  form.addEventListener('change', touch);
 
   // 테마색
   const color = $('[data-color]', el);
@@ -128,10 +229,12 @@ export async function render(el, params, query, app) {
     const a = await attempt(() => api.upload(file));
     portraitId = a.id;
     drawPortrait();
+    touch();
   };
   $('[data-unpick]', el).onclick = () => {
     portraitId = null;
     drawPortrait();
+    touch();
   };
 
   // 태그
@@ -142,6 +245,7 @@ export async function render(el, params, query, app) {
     for (const t of tagList) {
       tagInput.insertAdjacentHTML('beforebegin', html`<span class="chip a">#${t}<button type="button" data-untag="${t}" aria-label="태그 빼기">✕</button></span>`.s);
     }
+    touch();
   };
   const addTags = (text) => {
     for (const t of text.split(/[,\s]+/).map((s) => s.replace(/^#+/, '').trim()).filter(Boolean)) {
@@ -176,6 +280,23 @@ export async function render(el, params, query, app) {
       Object.fromEntries($$('[data-k]', row).map((i) => [i.dataset.k, i.type === 'checkbox' ? i.checked : i.type === 'range' ? Number(i.value) : i.value])),
     );
 
+  const payload = () => ({
+    name: nameInput.value, name_en: form.name_en.value, tagline: form.tagline.value, quote: form.quote.value,
+    project_id: form.project_id.value || null, world_id: v.world_id ?? null, visibility: form.visibility.value,
+    theme_color: color.disabled ? null : color.value, portrait_asset_id: portraitId,
+    is_favorite: !!c?.is_favorite, is_card_downloadable: !!c?.is_card_downloadable, sort_order: c?.sort_order ?? 0,
+    fields: collect('field'), traits: collect('trait'), quotes: collect('quote'), tags: tagList, body_md: form.body_md.value,
+  });
+
+  // 취소 = 버리기. 고친 게 있으면 한 번 물어본다
+  $('[data-cancel]', el).onclick = async (e) => {
+    const href = e.currentTarget.getAttribute('href').slice(1);
+    e.preventDefault();
+    if (draftHooks.flush() && !(await confirmDialog('저장하지 않은 내용을 버리고 나갈까요?', { okText: '버리고 나가기', danger: true }))) return;
+    draftHooks.finish();
+    app.navigate(href);
+  };
+
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (tagInput.value.trim()) addTags(tagInput.value);
@@ -187,17 +308,12 @@ export async function render(el, params, query, app) {
       nameInput.focus();
       return;
     }
-    const payload = {
-      name: nameInput.value, name_en: form.name_en.value, tagline: form.tagline.value, quote: form.quote.value,
-      project_id: form.project_id.value || null, world_id: v.world_id ?? null, visibility: form.visibility.value,
-      theme_color: color.disabled ? null : color.value, portrait_asset_id: portraitId,
-      is_favorite: !!c?.is_favorite, is_card_downloadable: !!c?.is_card_downloadable, sort_order: c?.sort_order ?? 0,
-      fields: collect('field'), traits: collect('trait'), quotes: collect('quote'), tags: tagList, body_md: form.body_md.value,
-    };
+    draftHooks.flush(); // 저장하다 로그인이 풀리거나 연결이 끊겨도 글이 남게
     const btn = $('[data-save]', el);
     btn.disabled = true;
     try {
-      const saved = editing ? await api.put(`/api/characters/${c.id}`, payload) : await api.post('/api/characters', payload);
+      const saved = editing ? await api.put(`/api/characters/${c.id}`, payload()) : await api.post('/api/characters', payload());
+      draftHooks.finish();
       toast(editing ? '저장했어요' : '캐릭터를 만들었어요');
       app.refreshNav();
       app.navigate(`/characters/${saved.id}`);
@@ -206,5 +322,9 @@ export async function render(el, params, query, app) {
       err.hidden = false;
       btn.disabled = false;
     }
+  };
+  return {
+    json: () => JSON.stringify(payload()),
+    connect: (hooks) => (draftHooks = hooks),
   };
 }
